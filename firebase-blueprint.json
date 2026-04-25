@@ -1,0 +1,128 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile containing role and subscription status",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string" },
+        "role": { "type": "string", "enum": ["student", "admin"] },
+        "subscriptionStatus": { "type": "string", "enum": ["active", "inactive"] },
+        "subscriptionType": { "type": "string", "enum": ["monthly", "lifetime", "none"] },
+        "subscriptionExpiry": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "role", "subscriptionStatus", "subscriptionType", "createdAt"]
+    },
+    "Course": {
+      "title": "Course",
+      "description": "A recorded course",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "isPublished": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "description", "isPublished", "createdAt", "updatedAt"]
+    },
+    "Lesson": {
+      "title": "Lesson",
+      "description": "A lesson belonging to a course",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "videoUrl": { "type": "string" },
+        "order": { "type": "number" },
+        "isFreePreview": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "videoUrl", "order", "isFreePreview", "createdAt", "updatedAt"]
+    },
+    "LiveClass": {
+      "title": "Live Class",
+      "description": "Public details of a live class",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "date": { "type": "string", "format": "date-time" },
+        "price": { "type": "number" },
+        "instructor": { "type": "string" },
+        "isPublished": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "description", "date", "price", "instructor", "isPublished", "createdAt", "updatedAt"]
+    },
+    "LiveClassPrivate": {
+      "title": "Live Class Private Info",
+      "description": "Private details of a live class, e.g., Zoom link",
+      "type": "object",
+      "properties": {
+        "zoomLink": { "type": "string" }
+      },
+      "required": ["zoomLink"]
+    },
+    "Enrollment": {
+      "title": "Enrollment",
+      "description": "A user's enrollment in a live class",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "classId": { "type": "string" },
+        "status": { "type": "string", "enum": ["active", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "classId", "status", "createdAt"]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "Record of a payment",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "amount": { "type": "number" },
+        "currency": { "type": "string" },
+        "type": { "type": "string", "enum": ["subscription_monthly", "subscription_lifetime", "live_class"] },
+        "referenceId": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "completed", "failed"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "amount", "currency", "type", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "User profiles"
+    },
+    "courses/{courseId}": {
+      "schema": { "$ref": "#/entities/Course" },
+      "description": "Recorded courses"
+    },
+    "courses/{courseId}/lessons/{lessonId}": {
+      "schema": { "$ref": "#/entities/Lesson" },
+      "description": "Lessons in a course"
+    },
+    "liveClasses/{classId}": {
+      "schema": { "$ref": "#/entities/LiveClass" },
+      "description": "Live classes"
+    },
+    "liveClasses/{classId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/LiveClassPrivate" },
+      "description": "Private live class info like zoom link. Doc ID should be 'info'"
+    },
+    "enrollments/{enrollmentId}": {
+      "schema": { "$ref": "#/entities/Enrollment" },
+      "description": "Live class enrollments"
+    },
+    "payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/Payment" },
+      "description": "Payment records"
+    }
+  }
+}

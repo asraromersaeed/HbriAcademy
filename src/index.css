@@ -1,0 +1,46 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --color-brand-gold: #D4AF37;
+  --color-brand-gold-light: #FDF1CE;
+  --color-brand-gold-dark: #B8962D;
+  --color-brand-dark: #0A0A0A;
+  --color-brand-dark-light: #1A1A1A;
+  --color-brand-gray: #F4F4F5;
+  
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Space Grotesk", "Inter", ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Explicit dark mode variant for Tailwind v4 when using the 'dark' class */
+@custom-variant dark (&:where(.dark, .dark *));
+
+body {
+  @apply bg-gray-50 text-gray-900 dark:bg-brand-dark dark:text-gray-100 antialiased selection:bg-brand-gold/30 transition-[background-color,color] duration-300;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  @apply font-display tracking-tight text-brand-dark dark:text-white transition-colors duration-300;
+}
+
+/* Base custom utility classes */
+.glass-effect {
+  @apply bg-white/80 dark:bg-brand-dark/80 backdrop-blur-md border-b border-gray-200/50 dark:border-white/10 transition-colors duration-300;
+}
+
+.modern-input {
+  @apply w-full rounded-xl border border-gray-200 dark:border-white/10 bg-gray-50/50 dark:bg-white/5 px-4 py-3 text-sm transition-all focus:border-brand-gold focus:bg-white dark:focus:bg-white/10 focus:ring-4 focus:ring-brand-gold/10 outline-none duration-300;
+}
+
+.modern-btn-primary {
+  @apply rounded-xl bg-brand-dark dark:bg-white px-6 py-3 font-medium text-white dark:text-brand-dark transition-all hover:bg-black dark:hover:bg-gray-100 hover:shadow-lg hover:-translate-y-0.5 active:translate-y-0 active:scale-95 duration-300;
+}
+
+.modern-btn-gold {
+  @apply rounded-xl bg-brand-gold px-6 py-3 font-medium text-brand-dark shadow-sm transition-all hover:bg-brand-gold-dark hover:shadow-lg hover:-translate-y-0.5 active:translate-y-0 active:scale-95 duration-300;
+}
+
+.modern-card {
+  @apply rounded-2xl border border-gray-100 dark:border-white/5 bg-white dark:bg-brand-dark-light shadow-sm transition-all hover:shadow-xl hover:border-gray-200 dark:hover:border-white/10 duration-300;
+}

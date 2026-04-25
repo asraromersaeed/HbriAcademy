@@ -1,0 +1,260 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global Functions
+    function isSignedIn() { return request.auth != null; }
+    function isAdmin() { 
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+             && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+    function isSuperAdmin() {
+      // Robust super admin check
+      return isSignedIn() 
+        && request.auth.token.get('email', '').lower() == 'asraromer2018hacker@gmail.com' 
+        && request.auth.token.get('email_verified', false) == true;
+    }
+    function hasAdminAccess() {
+      return isAdmin() || isSuperAdmin();
+    }
+    function isValidId(id) { 
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); 
+    }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+
+    // Validation Functions
+    function isValidUser(data) {
+      return data.keys().hasAll(['email', 'role', 'subscriptionStatus', 'subscriptionType', 'createdAt'])
+        && data.email is string && data.email.size() <= 200
+        && data.role in ['student', 'admin']
+        && data.subscriptionStatus in ['active', 'inactive']
+        && data.subscriptionType in ['monthly', 'lifetime', 'none']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCourse(data) {
+      // Required keys on creation
+      return data.keys().hasAll(['title', 'isPublished', 'createdAt', 'updatedAt'])
+        && data.title is string && data.title.size() > 0 && data.title.size() <= 200
+        && data.isPublished is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        // Optional keys if present
+        && (!data.keys().hasAll(['description']) || (data.description is string && data.description.size() <= 5000))
+        && (!data.keys().hasAll(['imageUrl']) || (data.imageUrl == '' || (data.imageUrl is string && data.imageUrl.size() <= 1000)))
+        && (!data.keys().hasAll(['category']) || (data.category is string && data.category.size() <= 200))
+        && (!data.keys().hasAll(['instructorName']) || (data.instructorName is string && data.instructorName.size() <= 200))
+        && (!data.keys().hasAll(['instructorBio']) || (data.instructorBio is string && data.instructorBio.size() <= 2000));
+    }
+
+    function isValidLesson(data) {
+      return data.keys().hasAll(['title', 'videoUrl', 'order', 'isFreePreview', 'createdAt', 'updatedAt'])
+        && data.title is string && data.title.size() > 0 && data.title.size() <= 200
+        && data.videoUrl is string && data.videoUrl.size() <= 1000
+        && data.order is number && data.order >= 0
+        && data.isFreePreview is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLiveClass(data) {
+      return data.keys().hasAll(['title', 'description', 'date', 'price', 'instructor', 'isPublished', 'createdAt', 'updatedAt'])
+        && data.title is string && data.title.size() > 0 && data.title.size() <= 200
+        && data.description is string && data.description.size() <= 5000
+        && data.date is timestamp
+        && data.price is number && data.price >= 0
+        && data.instructor is string && data.instructor.size() <= 200
+        && data.isPublished is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLiveClassPrivate(data) {
+      return data.keys().hasAll(['zoomLink'])
+        && data.zoomLink is string && data.zoomLink.size() <= 1000;
+    }
+
+    function isValidEnrollment(data) {
+      return data.keys().hasAll(['userId', 'classId', 'status', 'createdAt'])
+        && data.userId is string && data.userId.size() <= 128
+        && data.classId is string && data.classId.size() <= 128
+        && data.status in ['active', 'cancelled']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPayment(data) {
+      return data.keys().hasAll(['userId', 'amount', 'currency', 'type', 'status', 'createdAt'])
+        && data.userId is string && data.userId.size() <= 128
+        && data.amount is number && data.amount >= 0
+        && data.currency is string && data.currency.size() == 3
+        && data.type in ['subscription_monthly', 'subscription_lifetime', 'live_class']
+        && data.status in ['pending', 'completed', 'failed']
+        && (data.keys().hasAll(['referenceId']) == false || (data.referenceId is string && data.referenceId.size() <= 200))
+        && data.createdAt is timestamp;
+    }
+
+    // RULES
+
+    // USERS
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || hasAdminAccess());
+      allow list: if hasAdminAccess();
+      
+      allow create: if isSignedIn() && request.auth.uid == userId && isValidId(userId)
+        && isValidUser(incoming())
+        && incoming().email.lower() == request.auth.token.get('email', '').lower()
+        && (
+          incoming().role == 'student' || 
+          (incoming().role == 'admin' && isSuperAdmin())
+        )
+        && incoming().subscriptionStatus == 'inactive'
+        && incoming().subscriptionType == 'none'
+        && incoming().createdAt == request.time;
+
+      allow update: if isSignedIn() && isValidId(userId) && isValidUser(incoming()) && (
+        hasAdminAccess() || // Admin can update anything
+        (
+          request.auth.uid == userId
+          // Users cannot update anything for now since there are no user-editable fields
+          && incoming().diff(existing()).affectedKeys().hasOnly([]) 
+          && incoming().role == existing().role
+          && incoming().subscriptionStatus == existing().subscriptionStatus
+          && incoming().subscriptionType == existing().subscriptionType
+          && incoming().createdAt == existing().createdAt
+        )
+      );
+
+      allow delete: if hasAdminAccess() && isValidId(userId);
+    }
+
+    // COURSES
+    match /courses/{courseId} {
+      allow get: if isValidId(courseId) && (existing().isPublished || hasAdminAccess());
+      allow list: if existing().isPublished || hasAdminAccess();
+
+      allow create: if hasAdminAccess() && isValidId(courseId)
+        && isValidCourse(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      
+      allow update: if hasAdminAccess() && isValidId(courseId) && isValidCourse(incoming()) && (
+        hasAdminAccess()
+      ) && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      
+      allow delete: if hasAdminAccess() && isValidId(courseId);
+    }
+
+    // LESSONS
+    match /courses/{courseId}/lessons/{lessonId} {
+      allow get: if isValidId(courseId) && isValidId(lessonId) 
+        && (hasAdminAccess() || get(/databases/$(database)/documents/courses/$(courseId)).data.isPublished);
+      allow list: if isValidId(courseId) 
+        && (hasAdminAccess() || get(/databases/$(database)/documents/courses/$(courseId)).data.isPublished);
+
+      allow create: if hasAdminAccess() && isValidId(courseId) && isValidId(lessonId)
+        && exists(/databases/$(database)/documents/courses/$(courseId))
+        && isValidLesson(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      
+      allow update: if hasAdminAccess() && isValidId(courseId) && isValidId(lessonId) && isValidLesson(incoming()) && (
+        hasAdminAccess()
+      ) && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      
+      allow delete: if hasAdminAccess() && isValidId(courseId) && isValidId(lessonId);
+    }
+
+    // LIVE CLASSES
+    match /liveClasses/{classId} {
+      allow get: if isValidId(classId) && (existing().isPublished || hasAdminAccess());
+      // For list, existing() evaluates to the resource.data for each document
+      allow list: if existing().isPublished || hasAdminAccess();
+
+      allow create: if hasAdminAccess() && isValidId(classId)
+        && isValidLiveClass(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if hasAdminAccess() && isValidId(classId) && isValidLiveClass(incoming()) && (
+        hasAdminAccess()
+      ) && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if hasAdminAccess() && isValidId(classId);
+    }
+
+    // LIVE CLASSES PRIVATE
+    match /liveClasses/{classId}/private/{docId} {
+      // Allow if admin, OR if user has an active enrollment for this class
+      allow get: if isValidId(classId) && docId == 'info' && (
+        hasAdminAccess() || (
+          isSignedIn() && request.auth.token.email_verified == true
+          && exists(/databases/$(database)/documents/enrollments/$(request.auth.uid + "_" + classId))
+          && get(/databases/$(database)/documents/enrollments/$(request.auth.uid + "_" + classId)).data.status == 'active'
+        )
+      );
+      // No listing private info for regular users
+      allow list: if isValidId(classId) && hasAdminAccess();
+
+      allow create: if hasAdminAccess() && isValidId(classId) && docId == 'info'
+        && exists(/databases/$(database)/documents/liveClasses/$(classId))
+        && isValidLiveClassPrivate(incoming());
+      
+      allow update: if hasAdminAccess() && isValidId(classId) && docId == 'info' && isValidLiveClassPrivate(incoming()) && (
+        hasAdminAccess()
+      );
+      
+      allow delete: if hasAdminAccess() && isValidId(classId) && docId == 'info';
+    }
+
+    // ENROLLMENTS
+    match /enrollments/{enrollmentId} {
+      allow get: if isSignedIn() && isValidId(enrollmentId) && (existing().userId == request.auth.uid || hasAdminAccess());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || hasAdminAccess());
+
+      // Only admins or backend can create/update enrollments to prevent free access.
+      allow create: if hasAdminAccess() && isValidId(enrollmentId)
+        && exists(/databases/$(database)/documents/liveClasses/$(incoming().classId))
+        && exists(/databases/$(database)/documents/users/$(incoming().userId))
+        && isValidEnrollment(incoming())
+        && incoming().createdAt == request.time;
+      
+      allow update: if hasAdminAccess() && isValidId(enrollmentId) && isValidEnrollment(incoming()) && (
+        hasAdminAccess()
+      ) && incoming().userId == existing().userId
+        && incoming().classId == existing().classId
+        && incoming().createdAt == existing().createdAt;
+      
+      allow delete: if hasAdminAccess() && isValidId(enrollmentId);
+    }
+
+    // PAYMENTS
+    match /payments/{paymentId} {
+      allow get: if isSignedIn() && isValidId(paymentId) && (existing().userId == request.auth.uid || hasAdminAccess());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || hasAdminAccess());
+
+      // User creates pending payment.
+      allow create: if isSignedIn() && isValidId(paymentId)
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'pending'
+        && isValidPayment(incoming())
+        && incoming().createdAt == request.time;
+
+      allow update: if isSignedIn() && isValidId(paymentId) && isValidPayment(incoming()) && (
+        hasAdminAccess() ||
+        (
+          // User can update to cancelled? Maybe not needed for MVP.
+          incoming().diff(existing()).affectedKeys().hasOnly([])
+        )
+      ) && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt;
+      
+      allow delete: if hasAdminAccess() && isValidId(paymentId);
+    }
+  }
+}
